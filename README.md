@@ -111,6 +111,22 @@ setx GEMINI_API_KEY "..."        # persistent, applies to new terminals
 4. Test: `py src/ask.py "a question about your documents"` must print an answer with `[source p.page]` citations instead of `(no LLM key set; retrieved chunks only)`. An `API key not valid` error means the key is wrong; `403`/connection errors mean the network blocks `generativelanguage.googleapis.com`.
 5. If only `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` is set, that provider is used instead. Gemini wins when several are set.
 
+## Graphical interface (non-technical users)
+
+`src/app.py` is a Streamlit web app (Spanish UI) over the same scripts: upload documents, click "Procesar documentos", type a question. Uploaded files are saved to `data/raw/`; the app runs `ocr.py`, `chunk.py` and `index.py` as subprocesses, so CLI and GUI always agree.
+
+Windows, no terminal: double-click `run.bat`. On first run it creates `.venv`, installs `requirements.txt`, tries to download the embedding model, then opens the app in the browser (`http://localhost:8501`). Python 3.13 must be installed (the `py` launcher). Manual start: `py -m streamlit run src/app.py`.
+
+What a non-technical user still needs once, from whoever sets up the PC:
+- The OCR model. The sidebar shows "Modelo OCR instalado" or a red warning with two options: "Intentar descargar el modelo OCR" (needs Hugging Face access) or "Instalar desde una carpeta" (paste the path of an `ocria-nano` folder copied from another PC; same as `lit models pull ocria-nano --from <dir>`).
+- A Gemini key, either set as `GEMINI_API_KEY` (`setx`) or pasted by the user in the sidebar field (kept only for the current session). Without it the app shows the matching text fragments instead of a written answer.
+
+Behavior:
+- OCR is incremental: `ocr.py` skips a document whose `data/ocr/<doc>.json` is newer than the file in `data/raw/` (use `py src/ocr.py --force` to redo everything). Only new or replaced documents are OCR'd; chunking and indexing are fast and always rerun.
+- Each document has an "Eliminar" button. It deletes the file from `data/raw/` and its OCR and chunk output, and rebuilds `index/emb.npy` without it. The same cleanup is not done by the CLI: if you delete a file from `data/raw/` by hand, also delete its `data/ocr/<doc>.json` and `data/chunks/<doc>.jsonl`.
+
+Limits: single user on one machine, no login; answers are shown as plain text, so OCR'd tables appear as raw `<table>` markup in the fragments view.
+
 ## Run
 
 ```powershell

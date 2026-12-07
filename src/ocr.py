@@ -17,6 +17,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--raw", type=Path, default=DATA / "raw")
 ap.add_argument("--out", type=Path, default=DATA / "ocr")
 ap.add_argument("--backend", default="ocria-nano")
+ap.add_argument("--force", action="store_true", help="redo OCR even if the output is newer than the source")
 args = ap.parse_args()
 
 parser = LiteParse(ocr_backend=args.backend, output_format="markdown", quiet=True)
@@ -26,6 +27,9 @@ total_pages, total_s = 0, 0.0
 for f in files:
     rel = f.relative_to(args.raw)
     dest = args.out / rel.parent / (f.name + ".json")
+    if not args.force and dest.exists() and dest.stat().st_mtime >= f.stat().st_mtime:
+        print(f"skip {rel} (already done)")
+        continue
     t = time.perf_counter()
     try:
         res = parser.parse(str(f))
