@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+.DS_Store
+Thumbs.db
+.axet-code/
+
+# user documents (personal data) and everything generated from them
+data/raw/*
+!data/raw/.gitkeep
+data/ocr/
+data/chunks/
+index/
+
+# models are downloaded independently, see README "Models"
+models/*
+!models/.gitkeep
