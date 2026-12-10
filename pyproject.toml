@@ -13,7 +13,6 @@ dependencies = [
     "numpy",
     "onnxruntime",
     "tokenizers",
-    "rank-bm25",
 ]
 
 [tool.setuptools.packages.find]

@@ -2,4 +2,3 @@ liteparse==2.22.0
 numpy
 onnxruntime
 tokenizers
-rank-bm25
