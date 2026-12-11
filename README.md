@@ -5,8 +5,7 @@ Embeddable local OCR + RAG Python module: parse documents, chunk, optionally emb
 ## Install
 
 ```powershell
-pip install "ocr-rag[all] @ git+https://github.com/rennzoayalaNtt/ocr_rag_agentic_system.git"
-# pin a release by appending @<tag> to the URL once a tag exists
+pip install "ocr-rag[all] @ git+https://github.com/rennzoayalaNtt/ocr_rag_agentic_system.git@v0.1.0"
 # local checkout (development):
 pip install -e ".[all]"
 ```
@@ -18,7 +17,7 @@ pip install -e ".[all]"
 | `[embeddings]` | `onnxruntime`, `tokenizers` | hybrid semantic retrieval (needs an embedding model) |
 | `[all]` | both | everything |
 
-Requires Python >= 3.10.
+Requires Python >= 3.12 (tested on 3.13).
 
 ## API contract (for agents and host code)
 

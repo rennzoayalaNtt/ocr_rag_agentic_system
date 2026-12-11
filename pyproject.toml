@@ -7,7 +7,7 @@ name = "ocr-rag"
 version = "0.1.0"
 description = "Local OCR + RAG pipeline as an embeddable Python module"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = "Unlicense"
 license-files = ["LICENSE"]
 dependencies = ["numpy>=1.24"]
