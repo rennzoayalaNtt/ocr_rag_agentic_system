@@ -97,6 +97,15 @@ class TestPipeline(unittest.TestCase):
             with self.assertRaises(ImportError):
                 ingest(pdf, db_path=self.db)
 
+    def test_missing_ocr_model_raises(self):
+        pdf = self.dir / "a.pdf"
+        pdf.write_bytes(b"%PDF-1.4")
+        fake = mock.MagicMock()
+        fake.LiteParse.return_value.parse.side_effect = RuntimeError("OCR failed: ocria-nano models not found in X")
+        with mock.patch.dict(sys.modules, {"liteparse": fake}):
+            with self.assertRaises(FileNotFoundError):
+                ingest(pdf, db_path=self.db)
+
     def test_progress_is_committed_per_file(self):
         docs = self.dir / "docs"
         docs.mkdir()

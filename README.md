@@ -44,7 +44,7 @@ Each hit from `query` is `{"id", "source", "page", "text", "score"}`, plus `"sim
 - **`page`** is 1-based; `.txt` / `.md` are always page 1.
 - **`ingest` is incremental.** Unchanged files (same content, `max_chars`, and embedding model) are skipped and count 0. Changed files replace their old chunks. Each file is committed on its own, so an interrupted run keeps finished files.
 - **`prune=True`** (directory targets only) deletes db documents no longer present in that directory. Leave it off if the db also holds documents from other places.
-- **Errors:** a file that fails to parse is logged (logger `ocr_rag`) and skipped, so the return value can be lower than expected; enable logging to see why. A missing optional dependency raises `ImportError` (e.g. PDF without the `ocr` extra). A non-existent `model_dir` raises `FileNotFoundError`. A model mismatch raises `ValueError`.
+- **Errors:** a file that fails to parse is logged (logger `ocr_rag`) and skipped, so the return value can be lower than expected; enable logging to see why. A missing optional dependency raises `ImportError` (e.g. PDF without the `ocr` extra), and a missing OCR model raises `FileNotFoundError` (the message says to run `lit models pull ocria-nano`). A non-existent `model_dir` raises `FileNotFoundError`. A model mismatch raises `ValueError`.
 - **`.txt` / `.md` encoding:** read as UTF-8, falling back to cp1252.
 - **Not thread- or process-safe for concurrent heavy writes**, and `query` loads every chunk into memory per call (fine for thousands of chunks, not millions). Chunks do not overlap. E5 `query:` / `passage:` prefixes are applied only when the model folder name contains `e5`.
 

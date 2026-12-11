@@ -81,6 +81,11 @@ def parse(path: str | Path, backend: str = "ocria-nano", models_dir: str | Path 
         os.environ["LITEPARSE_MODEL_DIR"] = str(models_dir)
     try:
         res = LiteParse(ocr_backend=backend, output_format="markdown", quiet=True).parse(str(p))
+    except Exception as e:
+        # shortcut: liteparse exposes no error code, so match its message; upgrade if it ever adds one
+        if "models not found" in str(e):
+            raise FileNotFoundError(str(e)) from e
+        raise
     finally:
         if prev is None:
             os.environ.pop("LITEPARSE_MODEL_DIR", None)
@@ -191,7 +196,8 @@ def ingest(
     Unchanged files are skipped (no re-OCR); changed files replace their old chunks.
     With prune=True and a directory target, documents no longer in the directory are removed
     (leave it off if the db also holds documents ingested from other places).
-    A file that fails to parse is logged and skipped; a missing optional dependency raises ImportError.
+    A file that fails to parse is logged and skipped; a missing optional dependency (ImportError) or
+    missing OCR model (FileNotFoundError) raises.
     Each file is committed on its own. Returns the number of chunks written.
     """
     _require_model(model_dir)
@@ -218,7 +224,7 @@ def ingest(
             try:
                 chunks = chunk(parse(f, backend=backend, models_dir=models_dir), source=source, max_chars=max_chars)
                 vecs = embed([_prefixes(model_dir)[1] + c["text"] for c in chunks], model_dir) if name and chunks else None
-            except ImportError:  # a missing extra is a setup error, not a bad file
+            except (ImportError, FileNotFoundError):  # missing extra or OCR model is a setup error, not a bad file
                 raise
             except Exception:
                 log.exception("skipping %s", source)
