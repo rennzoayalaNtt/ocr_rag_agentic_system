@@ -69,8 +69,8 @@ def _read_text(p: Path) -> str:
         return raw.decode("cp1252", errors="replace")
 
 
-def parse(path: str | Path, backend: str = "ocria-nano", models_dir: str | Path | None = None) -> list[dict]:
-    """Extract [{n, text}] pages from a document or image."""
+def parse(path: str | Path, backend: str = "ocria-nano", models_dir: str | Path | None = None, plain: bool = False, ocr: bool = True) -> list[dict]:
+    """Extract [{n, text}] pages from a document or image (markdown, or plain text with plain=True; ocr=False reads the text layer only)."""
     p = Path(path)
     if p.suffix.lower() in TEXT_EXTS:
         return [{"n": 1, "text": _read_text(p)}]
@@ -80,7 +80,7 @@ def parse(path: str | Path, backend: str = "ocria-nano", models_dir: str | Path 
     if models_dir is not None and prev is None:
         os.environ["LITEPARSE_MODEL_DIR"] = str(models_dir)
     try:
-        res = LiteParse(ocr_backend=backend, output_format="markdown", quiet=True).parse(str(p))
+        res = LiteParse(ocr_enabled=ocr, ocr_backend=backend, output_format="markdown", quiet=True).parse(str(p))
     except Exception as e:
         # shortcut: liteparse exposes no error code, so match its message; upgrade if it ever adds one
         if "models not found" in str(e):
@@ -89,7 +89,7 @@ def parse(path: str | Path, backend: str = "ocria-nano", models_dir: str | Path 
     finally:
         if prev is None:
             os.environ.pop("LITEPARSE_MODEL_DIR", None)
-    return [{"n": page.page_num, "text": page.markdown or page.text} for page in res.pages]
+    return [{"n": page.page_num, "text": page.text if plain else page.markdown or page.text} for page in res.pages]
 
 
 def _split(block: str, n: int) -> list[str]:
@@ -190,6 +190,8 @@ def ingest(
     models_dir: str | Path | None = None,
     max_chars: int = 1200,
     prune: bool = False,
+    plain: bool = False,
+    ocr: bool = True,
 ) -> int:
     """Parse, chunk, optionally embed, and store a file or directory in SQLite.
 
@@ -217,12 +219,12 @@ def ingest(
             conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('model', ?)", (name,))
             conn.commit()
         for f, source in files:
-            digest = _file_hash(f, max_chars, name)
+            digest = _file_hash(f, max_chars, name) + f"|{plain}|{ocr}"
             row = conn.execute("SELECT hash FROM files WHERE source=?", (source,)).fetchone()
             if row and row[0] == digest:
                 continue
             try:
-                chunks = chunk(parse(f, backend=backend, models_dir=models_dir), source=source, max_chars=max_chars)
+                chunks = chunk(parse(f, backend=backend, models_dir=models_dir, plain=plain, ocr=ocr), source=source, max_chars=max_chars)
                 vecs = embed([_prefixes(model_dir)[1] + c["text"] for c in chunks], model_dir) if name and chunks else None
             except (ImportError, FileNotFoundError):  # missing extra or OCR model is a setup error, not a bad file
                 raise
