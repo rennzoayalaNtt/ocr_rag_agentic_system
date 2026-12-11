@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - `ingest` raises `FileNotFoundError` when the OCR model is missing instead of silently skipping every PDF.
 
