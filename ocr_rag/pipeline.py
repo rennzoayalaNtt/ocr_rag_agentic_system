@@ -61,16 +61,29 @@ def _prefixes(model_dir: str | Path) -> tuple[str, str]:
     return ("query: ", "passage: ") if "e5" in Path(model_dir).name.lower() else ("", "")
 
 
+def _read_text(p: Path) -> str:
+    raw = p.read_bytes()
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:  # shortcut: assume cp1252 (common for legacy Windows files), undecodable bytes become U+FFFD
+        return raw.decode("cp1252", errors="replace")
+
+
 def parse(path: str | Path, backend: str = "ocria-nano", models_dir: str | Path | None = None) -> list[dict]:
     """Extract [{n, text}] pages from a document or image."""
     p = Path(path)
     if p.suffix.lower() in TEXT_EXTS:
-        return [{"n": 1, "text": p.read_text(encoding="utf-8")}]
-    if models_dir is not None:
-        os.environ.setdefault("LITEPARSE_MODEL_DIR", str(models_dir))
+        return [{"n": 1, "text": _read_text(p)}]
     from liteparse import LiteParse
 
-    res = LiteParse(ocr_backend=backend, output_format="markdown", quiet=True).parse(str(p))
+    prev = os.environ.get("LITEPARSE_MODEL_DIR")
+    if models_dir is not None and prev is None:
+        os.environ["LITEPARSE_MODEL_DIR"] = str(models_dir)
+    try:
+        res = LiteParse(ocr_backend=backend, output_format="markdown", quiet=True).parse(str(p))
+    finally:
+        if prev is None:
+            os.environ.pop("LITEPARSE_MODEL_DIR", None)
     return [{"n": page.page_num, "text": page.markdown or page.text} for page in res.pages]
 
 
@@ -178,7 +191,8 @@ def ingest(
     Unchanged files are skipped (no re-OCR); changed files replace their old chunks.
     With prune=True and a directory target, documents no longer in the directory are removed
     (leave it off if the db also holds documents ingested from other places).
-    A file that fails to parse is logged and skipped. Returns the number of chunks written.
+    A file that fails to parse is logged and skipped; a missing optional dependency raises ImportError.
+    Each file is committed on its own. Returns the number of chunks written.
     """
     _require_model(model_dir)
     name = _model_name(model_dir)
@@ -195,6 +209,7 @@ def ingest(
             if row and row[0] != name:
                 raise ValueError(f"db was embedded with model '{row[0]}', not '{name}'; use a new db or the same model")
             conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('model', ?)", (name,))
+            conn.commit()
         for f, source in files:
             digest = _file_hash(f, max_chars, name)
             row = conn.execute("SELECT hash FROM files WHERE source=?", (source,)).fetchone()
@@ -203,6 +218,8 @@ def ingest(
             try:
                 chunks = chunk(parse(f, backend=backend, models_dir=models_dir), source=source, max_chars=max_chars)
                 vecs = embed([_prefixes(model_dir)[1] + c["text"] for c in chunks], model_dir) if name and chunks else None
+            except ImportError:  # a missing extra is a setup error, not a bad file
+                raise
             except Exception:
                 log.exception("skipping %s", source)
                 continue
@@ -212,6 +229,7 @@ def ingest(
                 [(c["id"], c["source"], c["page"], c["text"], vecs[i].tobytes() if vecs is not None else None) for i, c in enumerate(chunks)],
             )
             conn.execute("INSERT OR REPLACE INTO files (source, hash) VALUES (?, ?)", (source, digest))
+            conn.commit()  # per file: keeps progress on interrupt and frees the write lock during slow OCR
             total += len(chunks)
         if prune and target.is_dir():
             keep = {source for _, source in files}

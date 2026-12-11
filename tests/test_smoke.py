@@ -1,5 +1,7 @@
 import logging
 import shutil
+import sqlite3
+import sys
 import tempfile
 import unittest
 import zlib
@@ -70,9 +72,54 @@ class TestPipeline(unittest.TestCase):
     def test_bad_file_is_skipped(self):
         docs = self.dir / "docs"
         docs.mkdir()
-        (docs / "bad.txt").write_bytes(b"\xff\xfe\x00bad")
+        (docs / "bad.txt").write_text("x", encoding="utf-8")
         (docs / "ok.txt").write_text("texto valido", encoding="utf-8")
-        self.assertEqual(ingest(docs, db_path=self.db), 1)
+        real = pipeline.parse
+
+        def flaky(path, **kw):
+            if path.name == "bad.txt":
+                raise ValueError("corrupt")
+            return real(path, **kw)
+
+        with mock.patch.object(pipeline, "parse", flaky):
+            self.assertEqual(ingest(docs, db_path=self.db), 1)
+
+    def test_legacy_encoding_is_read(self):
+        doc = self.dir / "cp.txt"
+        doc.write_bytes("canci\u00f3n de oto\u00f1o".encode("cp1252"))
+        self.assertEqual(ingest(doc, db_path=self.db), 1)
+        self.assertTrue(query("cancion otono", db_path=self.db))
+
+    def test_missing_optional_dependency_raises(self):
+        pdf = self.dir / "a.pdf"
+        pdf.write_bytes(b"%PDF-1.4")
+        with mock.patch.dict(sys.modules, {"liteparse": None}):
+            with self.assertRaises(ImportError):
+                ingest(pdf, db_path=self.db)
+
+    def test_progress_is_committed_per_file(self):
+        docs = self.dir / "docs"
+        docs.mkdir()
+        (docs / "a.txt").write_text("alpha", encoding="utf-8")
+        (docs / "b.txt").write_text("beta", encoding="utf-8")
+        real = pipeline.parse
+        seen = {}
+
+        def spy(path, **kw):
+            if path.name == "b.txt":  # a second writer must not be blocked while parsing
+                other = sqlite3.connect(self.db, timeout=0.2)
+                other.execute("INSERT OR REPLACE INTO meta VALUES ('x', 'y')")
+                other.commit()
+                other.close()
+                seen["writer"] = True
+                raise KeyboardInterrupt
+            return real(path, **kw)
+
+        with mock.patch.object(pipeline, "parse", spy):
+            with self.assertRaises(KeyboardInterrupt):
+                ingest(docs, db_path=self.db)
+        self.assertTrue(seen["writer"])
+        self.assertTrue(query("alpha", db_path=self.db))  # a.txt survived the interrupt
 
     def test_chunk_respects_max_chars(self):
         pages = [{"n": 1, "text": "palabra " * 500}]

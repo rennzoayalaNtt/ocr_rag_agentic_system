@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,12 +8,20 @@ version = "0.1.0"
 description = "Local OCR + RAG pipeline as an embeddable Python module"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = [
-    "liteparse==2.22.0",
-    "numpy",
-    "onnxruntime",
-    "tokenizers",
-]
+license = "Unlicense"
+license-files = ["LICENSE"]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+ocr = ["liteparse>=2.22,<3"]
+embeddings = ["onnxruntime>=1.16", "tokenizers>=0.15"]
+all = ["ocr-rag[ocr,embeddings]"]
+
+[project.urls]
+Repository = "https://github.com/rennzoayalaNtt/ocr_rag_agentic_system"
 
 [tool.setuptools.packages.find]
 include = ["ocr_rag*"]
+
+[tool.setuptools.package-data]
+ocr_rag = ["py.typed"]
